@@ -1412,7 +1412,8 @@ function renderPlugins() {
   }
   box.innerHTML = PLUGINS.list.map((p) => {
     const tags = [pluginStatusTag(p)];
-    if (p.has_routes) tags.push('<span class="tag info">/api/p/' + esc(p.id) + '</span>');
+    if (p.page) tags.push('<a class="tag info" href="/api/p/' + esc(p.id) + esc(p.page) + '" target="_blank" rel="noreferrer">打开插件页</a>');
+    else if (p.has_routes) tags.push('<span class="tag info">/api/p/' + esc(p.id) + '</span>');
     const err = p.error ? '<div class="plugin-error">' + esc(p.error) + '</div>' : '';
     const toggleLabel = p.enabled ? '禁用' : '启用';
     return '<div class="card plugin-card" data-id="' + esc(p.id) + '">'
@@ -1437,7 +1438,7 @@ async function loadPlugins() {
     PLUGINS.list = data.plugins || [];
     $('#pl-root').textContent = '插件目录：' + data.plugin_root + '　｜　数据目录：' + data.data_root;
     renderPlugins();
-  } catch (err) {
+    mountPluginNav();
     $('#pl-list').innerHTML = '<div class="card empty">' + esc(err.message) + '</div>';
   }
 }
@@ -1627,3 +1628,43 @@ async function boot() {
 }
 
 boot();
+
+/* =========================================================
+   插件页面入口：清单里声明了 page 的插件，侧栏直接给一个入口
+   ========================================================= */
+function pluginNavIcon() {
+  return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">'
+    + '<path d="M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>';
+}
+
+async function mountPluginNav() {
+  try {
+    const data = await api('/api/plugins');
+    const nav = $('#nav');
+    const after = nav && nav.querySelector('[data-view="plugins"]');
+    if (!nav || !after) return;
+    nav.querySelectorAll('[data-plugin-nav]').forEach((el) => el.remove());
+    let anchor = after;
+    (data.plugins || []).forEach((p) => {
+      if (!p || !p.id) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('data-plugin-nav', p.id);
+      btn.style.paddingLeft = '28px';
+      btn.title = '打开「' + p.name + '」';
+      btn.innerHTML = '<span class="ico">' + pluginNavIcon() + '</span>' + esc(p.name);
+      if (!p.enabled || p.error) btn.style.opacity = '.55';
+      btn.addEventListener('click', () => {
+        if (p.page) {
+          location.href = '/api/p/' + encodeURIComponent(p.id) + p.page;
+          return;
+        }
+        location.href = '/static/plugin-ui.html?id=' + encodeURIComponent(p.id);
+      });
+      anchor.insertAdjacentElement('afterend', btn);
+      anchor = btn;
+    });
+  } catch (_err) { /* 接口不可用时不影响面板本身 */ }
+}
+
+mountPluginNav();
