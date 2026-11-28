@@ -1,0 +1,8 @@
+{
+  "id": "logs",
+  "name": "日志查看",
+  "version": "0.1.0",
+  "author": "AkinRain",
+  "description": "白名单目录内浏览日志文件、按关键字筛选尾部内容，并可直接读 systemd 服务日志。",
+  "entry": "plugin.py"
+}

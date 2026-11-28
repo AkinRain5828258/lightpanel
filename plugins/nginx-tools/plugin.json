@@ -1,0 +1,8 @@
+{
+  "id": "nginx-tools",
+  "name": "Nginx 助手",
+  "version": "0.1.0",
+  "author": "AkinRain",
+  "description": "查看 nginx 版本与运行状态、配置语法检查、站点清单，以及证书剩余天数；重载前自动先做 nginx -t。",
+  "entry": "plugin.py"
+}

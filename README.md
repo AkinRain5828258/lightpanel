@@ -143,6 +143,23 @@ lightpanel/
 
 ---
 
+## 内置插件
+
+仓库自带 6 个开箱即用的插件，`install.sh` 会自动装进 `/opt/lightpanel/plugins/`，重启面板后出现在「插件」页。全部接口都需要登录面板（`lp_session` Cookie），并且都限制在 `PANEL_FILE_ROOT` 之内。
+
+| 插件 | 作用 | 主要接口 |
+| --- | --- | --- |
+| `disk-usage` | 挂载点占用、目录体积排行、大文件定位 | `/api/p/disk-usage/overview`、`/du?path=`、`/files?path=&min_mb=` |
+| `ports` | 监听端口与进程归属，可结束进程（需 `confirm`） | `/api/p/ports/list`、`/port/{port}`、`POST /kill` |
+| `logs` | 白名单目录日志浏览、尾部 grep、systemd 日志 | `/api/p/logs/list`、`/tail?path=&grep=`、`/journal?unit=` |
+| `http-check` | URL 探活：状态码/耗时/证书剩余天数 + 历史 | `/api/p/http-check/list`、`POST /add`、`POST /check` |
+| `backup` | 目录打包 tar.gz、下载、删除、按份数清理 | `POST /api/p/backup/create`、`/list`、`/download` |
+| `nginx-tools` | 版本与状态、站点清单、`nginx -t`、安全 reload、证书天数 | `/api/p/nginx-tools/status`、`/sites`、`POST /reload`、`/certs` |
+
+每个插件目录里都有 `README.md`，写了参数、返回结构和注意点。想单独安装某个插件，把它的目录打成 zip（根目录放 `plugin.json`）在「插件」页上传即可。
+
+---
+
 ## 插件开发
 
 插件放在 `/opt/lightpanel/plugins/<id>/`，目录名必须与 `plugin.json` 的 `id` 一致（小写字母、数字、`_`、`-`，2-32 位）。

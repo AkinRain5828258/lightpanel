@@ -1,0 +1,8 @@
+{
+  "id": "disk-usage",
+  "name": "磁盘占用分析",
+  "version": "0.1.0",
+  "author": "AkinRain",
+  "description": "查看挂载点占用、按目录统计体积、找出最大的文件，定位磁盘被谁吃满了。",
+  "entry": "plugin.py"
+}

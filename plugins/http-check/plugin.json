@@ -1,0 +1,8 @@
+{
+  "id": "http-check",
+  "name": "站点探活",
+  "version": "0.1.0",
+  "author": "AkinRain",
+  "description": "添加 URL 定时探活：记录状态码、响应耗时、HTTPS 证书剩余天数，并保留最近 15 次结果。",
+  "entry": "plugin.py"
+}

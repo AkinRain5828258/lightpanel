@@ -72,6 +72,10 @@ cp -a "$SRC_DIR/requirements.txt" "$INSTALL_DIR/requirements.txt"
 mkdir -p "$INSTALL_DIR/data"
 chmod 700 "$INSTALL_DIR/data"
 mkdir -p "$INSTALL_DIR/plugins"
+# 内置插件随包分发；同名目录会被覆盖为仓库版本，用户自己安装的插件保留
+if [ -d "$SRC_DIR/plugins" ]; then
+  cp -a "$SRC_DIR/plugins/." "$INSTALL_DIR/plugins/" 2>/dev/null || true
+fi
 
 # ---------- 虚拟环境 ----------
 if [ ! -x "$VENV/bin/python" ]; then

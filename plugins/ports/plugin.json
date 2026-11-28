@@ -1,0 +1,8 @@
+{
+  "id": "ports",
+  "name": "端口占用",
+  "version": "0.1.0",
+  "author": "AkinRain",
+  "description": "列出所有监听端口及对应进程，快速定位“端口被谁占了”，支持结束指定进程。",
+  "entry": "plugin.py"
+}

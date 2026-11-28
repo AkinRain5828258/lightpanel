@@ -1,0 +1,8 @@
+{
+  "id": "backup",
+  "name": "目录备份",
+  "version": "0.1.0",
+  "author": "AkinRain",
+  "description": "把站点/配置目录打成 tar.gz 存在面板数据目录，支持一键创建、下载、删除与自动清理旧备份。",
+  "entry": "plugin.py"
+}
