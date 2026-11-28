@@ -1439,6 +1439,7 @@ async function loadPlugins() {
     $('#pl-root').textContent = '插件目录：' + data.plugin_root + '　｜　数据目录：' + data.data_root;
     renderPlugins();
     mountPluginNav();
+  } catch (err) {
     $('#pl-list').innerHTML = '<div class="card empty">' + esc(err.message) + '</div>';
   }
 }
