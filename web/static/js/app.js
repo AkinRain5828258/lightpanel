@@ -495,10 +495,8 @@ $('#f-touch').addEventListener('click', async () => {
   } catch (err) { toast(err.message, 'err'); }
 });
 
-$('#f-upload').addEventListener('click', () => $('#f-file-input').click());
-$('#f-file-input').addEventListener('change', async (ev) => {
-  const files = Array.from(ev.target.files || []);
-  if (!files.length) return;
+async function uploadFiles(files) {
+  if (!files || !files.length) return;
   const form = new FormData();
   form.append('path', FS.path);
   files.forEach((f) => form.append('files', f));
@@ -508,8 +506,60 @@ $('#f-file-input').addEventListener('change', async (ev) => {
     toast(`上传完成：${data.files.join('、') || '无'}`);
     loadFiles(FS.path);
   } catch (err) { toast(err.message, 'err'); }
+}
+
+$('#f-upload').addEventListener('click', () => $('#f-file-input').click());
+$('#f-file-input').addEventListener('change', async (ev) => {
+  const files = Array.from(ev.target.files || []);
   ev.target.value = '';
+  await uploadFiles(files);
 });
+
+// 拖拽上传：把文件拖到「文件」页任意位置即可上传到当前目录
+(function initDropZone() {
+  const zone = $('#view-files');
+  const mask = $('#f-drop-mask');
+  if (!zone || !mask) return;
+  const hasFiles = (ev) => ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes('Files');
+  let depth = 0;
+  zone.addEventListener('dragenter', (ev) => {
+    if (!hasFiles(ev)) return;
+    ev.preventDefault();
+    depth += 1;
+    const pathEl = $('#f-drop-path');
+    if (pathEl) pathEl.textContent = FS.path;
+    mask.classList.add('on');
+  });
+  zone.addEventListener('dragover', (ev) => {
+    if (!hasFiles(ev)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'copy';
+  });
+  zone.addEventListener('dragleave', () => {
+    depth = Math.max(0, depth - 1);
+    if (!depth) mask.classList.remove('on');
+  });
+  zone.addEventListener('drop', async (ev) => {
+    if (!hasFiles(ev)) return;
+    ev.preventDefault();
+    depth = 0;
+    mask.classList.remove('on');
+    const files = Array.from(ev.dataTransfer.files || []);
+    if (!files.length) {
+      toast('没有可上传的文件：文件夹请先打包成 tar.gz 或 zip 再拖入', 'err');
+      return;
+    }
+    const limit = 2 * 1024 * 1024 * 1024;
+    const oversize = files.filter((f) => f.size > limit);
+    if (oversize.length) {
+      toast(`单文件超过 2GB，已跳过：${oversize.map((f) => f.name).join('、')}`, 'err');
+    }
+    await uploadFiles(files.filter((f) => f.size <= limit));
+  });
+  // 拖到页外时不要让浏览器直接打开文件
+  window.addEventListener('dragover', (ev) => { if (hasFiles(ev)) ev.preventDefault(); });
+  window.addEventListener('drop', (ev) => { if (hasFiles(ev)) ev.preventDefault(); });
+})();
 
 $('#f-compress').addEventListener('click', async () => {
   if (!FS.selected.size) { toast('请先勾选要压缩的条目', 'err'); return; }

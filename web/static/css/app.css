@@ -284,3 +284,17 @@ textarea { resize: vertical; line-height: 1.55; font-family: ui-monospace, "SFMo
 .plugin-card .plugin-error { background: #fdecec; color: #b33636; border-radius: 6px; padding: 8px 10px; font-size: 12px; line-height: 1.55; word-break: break-all; }
 .plugin-card .plugin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .plugin-card .plugin-tags:empty { display: none; }
+
+/* 文件页拖拽上传遮罩 */
+#view-files { position: relative; }
+.drop-mask {
+  position: absolute; inset: -6px; z-index: 30; display: none;
+  align-items: center; justify-content: center;
+  border: 2px dashed #2f7d5d; border-radius: 14px;
+  background: rgba(47,125,93,.10); backdrop-filter: blur(2px);
+}
+.drop-mask.on { display: flex; }
+.drop-inner { text-align: center; color: #1f5c43; pointer-events: none; }
+.drop-icon { font-size: 26px; line-height: 1; margin-bottom: 8px; }
+.drop-title { font-size: 15px; font-weight: 600; }
+.drop-sub { font-size: 12.5px; margin-top: 6px; color: #3c6a58; }
