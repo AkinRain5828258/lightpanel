@@ -1,0 +1,10 @@
+{
+  "id": "ip-guard",
+  "name": "IP 审计与封禁",
+  "version": "1.0.0",
+  "author": "AkinRain",
+  "description": "记录访问面板的每个 IP、时间与请求（路径/状态码/UA），支持白名单、手动封禁、自动封禁，以及可选的 iptables 硬拦截。",
+  "entry": "plugin.py",
+  "page": "/ui",
+  "homepage": "https://github.com/AkinRain5828258/lightpanel"
+}
