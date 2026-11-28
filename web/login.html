@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LightPanel · 登录</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230f766e'/><path d='M8 11h16v4H8zM8 18h16v4H8z' fill='%23fff'/></svg>">
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-card">
+    <div class="login-logo"><div class="mark">LP</div><h1>LightPanel</h1></div>
+    <p class="login-sub" id="login-sub">轻量 Linux 服务器运维面板</p>
+
+    <form id="login-form" autocomplete="off">
+      <label for="username">用户名</label>
+      <input id="username" name="username" autocomplete="username" spellcheck="false" maxlength="32">
+
+      <label for="password">密码</label>
+      <input id="password" name="password" type="password" autocomplete="current-password">
+
+      <div id="confirm-wrap" style="display:none">
+        <label for="password2">确认密码</label>
+        <input id="password2" type="password" autocomplete="new-password">
+      </div>
+
+      <div style="margin-top:22px">
+        <button class="btn primary" id="submit-btn" style="width:100%;justify-content:center;padding:10px 14px" type="submit">登录</button>
+      </div>
+    </form>
+    <p class="login-tip" id="login-tip">首次部署需先创建管理员账号和密码。</p>
+  </div>
+</div>
+<script>
+(function () {
+  const form = document.getElementById('login-form');
+  const btn = document.getElementById('submit-btn');
+  const sub = document.getElementById('login-sub');
+  const tip = document.getElementById('login-tip');
+  const confirmWrap = document.getElementById('confirm-wrap');
+  const pwd2 = document.getElementById('password2');
+  let needSetup = false;
+
+  async function boot() {
+    try {
+      const res = await fetch('/api/auth/state', { credentials: 'same-origin' });
+      const data = await res.json();
+      if (data.logged_in) {
+        location.href = '/';
+        return;
+      }
+      needSetup = !!data.need_setup;
+      if (needSetup) {
+        sub.textContent = '初始化面板管理员';
+        btn.textContent = '创建管理员并进入面板';
+        tip.textContent = '这是首次启动，请设置管理员账号（密码至少 8 位）。';
+        confirmWrap.style.display = 'block';
+        pwd2.required = true;
+      }
+    } catch (e) {
+      tip.textContent = '无法连接面板服务，请确认 systemctl status lightpanel 是否正常。';
+    }
+  }
+
+  function toast(msg, isErr) {
+    let box = document.getElementById('toasts');
+    if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+    const el = document.createElement('div');
+    el.className = 'toast ' + (isErr ? 'err' : 'ok');
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+
+  form.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) { toast('请输入用户名和密码', true); return; }
+    if (needSetup && password !== pwd2.value) { toast('两次输入的密码不一致', true); return; }
+    btn.disabled = true;
+    const original = btn.textContent;
+    btn.textContent = '处理中…';
+    try {
+      const res = await fetch(needSetup ? '/api/auth/setup' : '/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ username: username, password: password })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || ('请求失败：' + res.status));
+      location.href = '/';
+    } catch (err) {
+      toast(err.message || '登录失败', true);
+      btn.disabled = false;
+      btn.textContent = original;
+    }
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>
