@@ -325,6 +325,7 @@ def describe() -> dict:
                 "author": meta.get("author") or "",
                 "description": meta.get("description") or "",
                 "homepage": meta.get("homepage") or "",
+                "page": meta.get("page") or "",
                 "entry": meta.get("entry") or "plugin.py",
                 "enabled": _is_enabled(pid, state),
                 "loaded": rec is not None,
