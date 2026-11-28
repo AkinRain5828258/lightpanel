@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>插件 · LightPanel</title>
+<style>
+  :root { --ink:#1d2a33; --sub:#6b7c8a; --line:#e2e8ee; --bg:#f4f6f8; --accent:#0f766e; --danger:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:1040px; margin:0 auto; padding:26px 20px 60px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; }
+  h1 { font-size:22px; margin:0 0 5px; }
+  .meta { color:var(--sub); font-size:12.5px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:14px; }
+  .card h2 { font-size:13px; letter-spacing:.03em; color:var(--sub); margin:0 0 12px; font-weight:600; }
+  .btn { display:inline-block; padding:7px 13px; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:8px; font-size:13px; cursor:pointer; text-decoration:none; }
+  .btn:hover { border-color:var(--accent); color:var(--accent); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn.danger { color:var(--danger); }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .field { display:block; font-size:12.5px; color:var(--sub); margin-bottom:10px; }
+  .field input, .field select, .field textarea { display:block; width:100%; margin-top:4px; padding:7px 9px; border:1px solid var(--line); border-radius:8px; font:13px/1.5 inherit; color:var(--ink); background:#fff; }
+  .field textarea { font-family:ui-monospace,Consolas,monospace; font-size:12.5px; resize:vertical; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .muted { color:var(--sub); font-size:12.5px; }
+  .msg { font-size:12.5px; color:var(--sub); }
+  .msg.ok { color:#0b7a63; } .msg.err { color:var(--danger); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--sub); font-weight:600; font-size:12px; }
+  td.mono, .mono { font-family:ui-monospace,Consolas,monospace; font-size:12.3px; word-break:break-all; }
+  pre { background:#f7f9fb; border:1px solid var(--line); border-radius:8px; padding:12px; font:12.3px/1.6 ui-monospace,Consolas,monospace; max-height:360px; overflow:auto; white-space:pre-wrap; margin:0; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11.5px; }
+  .ok { background:#e6f7f2; color:#0b7a63; } .warn { background:#fff5e6; color:#a15c00; }
+  .err { background:#fdecec; color:#b42318; } .muted-tag { background:#eef1f4; color:#5b6b78; }
+  .stat { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:#fff; }
+  .stat b { font-size:20px; display:block; }
+  .bar { height:5px; border-radius:3px; background:#eef1f4; margin-top:8px; overflow:hidden; }
+  .bar span { display:block; height:100%; background:var(--accent); }
+  @media (max-width:760px){ .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="title">插件</h1>
+      <div class="meta" id="meta">正在加载…</div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btn-refresh">刷新</button>
+      <a class="btn" href="/">返回面板</a>
+    </div>
+  </header>
+  <div id="app"></div>
+</div>
+
+<script>
+(function () {
+  var id = new URLSearchParams(location.search).get('id') || '';
+  var P = '/api/p/' + encodeURIComponent(id);
+  var app = document.getElementById('app');
+  var titleEl = document.getElementById('title');
+  var metaEl = document.getElementById('meta');
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmtB(n) {
+    n = Number(n || 0);
+    if (n < 1024) return n + ' B';
+    var u = ['KB', 'MB', 'GB', 'TB'], i = -1;
+    do { n /= 1024; i += 1; } while (n >= 1024 && i < u.length - 1);
+    return n.toFixed(n >= 100 ? 0 : 1) + ' ' + u[i];
+  }
+  function fmtT(ts) {
+    if (!ts) return '—';
+    var d = new Date(Number(ts) * 1000);
+    return d.toLocaleString('zh-CN', { hour12: false });
+  }
+  function api(path, opts) {
+    return fetch(path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts || {}))
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var data;
+          try { data = JSON.parse(t); } catch (_e) { data = t; }
+          if (!r.ok) {
+            if (r.status === 401) throw new Error('登录已失效，请回面板重新登录');
+            throw new Error((data && data.detail) || ('HTTP ' + r.status));
+          }
+          return data;
+        });
+      });
+  }
+  function post(path, body) {
+    return api(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'LightPanel' },
+      body: JSON.stringify(body || {}),
+    });
+  }
+  function del(path) {
+    return api(path, { method: 'DELETE', headers: { 'X-Requested-With': 'LightPanel' } });
+  }
+  function say(el, text, bad) {
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'msg ' + (bad ? 'err' : 'ok');
+  }
+  function errBox(err) {
+    app.innerHTML = '<div class="card"><h2>加载失败</h2><p class="muted">' + esc(err.message) + '</p></div>';
+  }
+
+  /* ---------------- backup ---------------- */
+  async function uiBackup() {
+    var res = await Promise.all([api(P + '/config'), api(P + '/list')]);
+    var cfg = res[0], list = res[1];
+    app.innerHTML =
+      '<div class="card"><h2>备份配置</h2>' +
+      '<label class="field">要备份的目录，每行一个（必须是面板可访问的绝对路径）' +
+      '<textarea id="bk-dirs" rows="4">' + esc(cfg.dirs.join('\n')) + '</textarea></label>' +
+      '<label class="field" style="max-width:200px">保留份数（1–30）' +
+      '<input id="bk-keep" type="number" min="1" max="30" value="' + esc(cfg.keep) + '"></label>' +
+      '<div class="actions"><button class="btn primary" id="bk-save">保存配置</button>' +
+      '<button class="btn" id="bk-create">立即备份</button><span class="msg" id="bk-msg"></span></div>' +
+      '<p class="muted" style="margin:10px 0 0">备份目录：' + esc(cfg.backup_dir) + '</p></div>' +
+      '<div class="card"><h2>已有备份 · ' + list.count + ' 份 · ' + fmtB(list.total_bytes) + '</h2>' +
+      '<div id="bk-list">' + backupRows(list.backups) + '</div></div>';
+
+    document.getElementById('bk-save').addEventListener('click', async function () {
+      var dirs = document.getElementById('bk-dirs').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+      var keep = Number(document.getElementById('bk-keep').value || 3);
+      try {
+        await post(P + '/config', { dirs: dirs, keep: keep });
+        say(document.getElementById('bk-msg'), '已保存（' + dirs.length + ' 个目录，保留 ' + keep + ' 份）');
+        setTimeout(uiBackup, 300);
+      } catch (e) { say(document.getElementById('bk-msg'), e.message, true); }
+    });
+    document.getElementById('bk-create').addEventListener('click', async function () {
+      var btn = this; btn.disabled = true;
+      say(document.getElementById('bk-msg'), '备份中…');
+      try {
+        var r = await post(P + '/create', {});
+        say(document.getElementById('bk-msg'), '已生成 ' + r.name + '（' + fmtB(r.size) + '）');
+        setTimeout(uiBackup, 300);
+      } catch (e) { say(document.getElementById('bk-msg'), e.message, true); }
+      finally { btn.disabled = false; }
+    });
+    bindBackupDelete();
+  }
+  function backupRows(rows) {
+    if (!rows || !rows.length) return '<p class="muted">还没有备份，先在上面点「立即备份」。</p>';
+    return '<table><th>文件名</th><th>大小</th><th>时间</th><th>操作</th>' + rows.map(function (r) {
+      return '<tr><td class="mono">' + esc(r.name) + '</td><td>' + fmtB(r.size) + '</td><td>' + fmtT(r.mtime) + '</td>' +
+        '<td><a class="btn" href="' + P + '/download?name=' + encodeURIComponent(r.name) + '">下载</a> ' +
+        '<button class="btn danger" data-del="' + esc(r.name) + '">删除</button></td></tr>';
+    }).join('') + '</table>';
+  }
+  function bindBackupDelete() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (btn) {
+      btn.addEventListener('click', async function () {
+        if (!confirm('删除备份 ' + btn.getAttribute('data-del') + '？')) return;
+        try { await del(P + '/' + encodeURIComponent(btn.getAttribute('data-del'))); uiBackup(); }
+        catch (e) { alert(e.message); }
+      });
+    });
+  }
+
+  /* ---------------- disk-usage ---------------- */
+  async function uiDisk() {
+    var ov = await api(P + '/overview');
+    app.innerHTML =
+      '<div class="card"><h2>磁盘挂载点（' + ov.mounts.length + '）</h2><div class="grid">' +
+      ov.mounts.map(function (m) {
+        return '<div class="stat"><div class="muted mono">' + esc(m.mount) + ' · ' + esc(m.fstype) + '</div>' +
+          '<b>' + m.percent + '%</b><div class="muted">' + fmtB(m.used) + ' / ' + fmtB(m.total) + ' · 可用 ' + fmtB(m.free) + '</div>' +
+          '<div class="bar"><span style="width:' + Math.min(100, m.percent) + '%"></span></div></div>';
+      }).join('') + '</div></div>' +
+      '<div class="card"><h2>目录占用排行</h2>' +
+      '<div class="actions"><input id="du-path" class="btn" style="min-width:260px;text-align:left" value="/">' +
+      '<select id="du-depth" class="btn"><option value="1">一级</option><option value="2">两级</option></select>' +
+      '<button class="btn primary" id="du-run">统计</button><span class="msg" id="du-msg"></span></div>' +
+      '<div id="du-out" style="margin-top:12px"></div></div>' +
+      '<div class="card"><h2>大文件（超过阈值）</h2>' +
+      '<div class="actions"><input id="f-path" class="btn" style="min-width:260px;text-align:left" value="/">' +
+      '<input id="f-mb" class="btn" type="number" min="1" value="100" style="width:90px"> MB' +
+      '<button class="btn primary" id="f-run">查找</button><span class="msg" id="f-msg"></span></div>' +
+      '<div id="f-out" style="margin-top:12px"></div></div>';
+
+    document.getElementById('du-run').addEventListener('click', async function () {
+      var path = document.getElementById('du-path').value.trim() || '/';
+      var depth = Number(document.getElementById('du-depth').value || 1);
+      say(document.getElementById('du-msg'), '统计中…');
+      try {
+        var r = await api(P + '/du?path=' + encodeURIComponent(path) + '&depth=' + depth + '&limit=30');
+        document.getElementById('du-msg').textContent = '共 ' + r.items.length + ' 项，合计 ' + fmtB(r.total_bytes);
+        document.getElementById('du-out').innerHTML = sizeTable(r.items);
+      } catch (e) { say(document.getElementById('du-msg'), e.message, true); }
+    });
+    document.getElementById('f-run').addEventListener('click', async function () {
+      var path = document.getElementById('f-path').value.trim() || '/';
+      var mb = Number(document.getElementById('f-mb').value || 100);
+      say(document.getElementById('f-msg'), '查找中…');
+      try {
+        var r = await api(P + '/files?path=' + encodeURIComponent(path) + '&min_mb=' + mb + '&limit=30');
+        document.getElementById('f-msg').textContent = '找到 ' + r.items.length + ' 个文件';
+        document.getElementById('f-out').innerHTML = sizeTable(r.items);
+      } catch (e) { say(document.getElementById('f-msg'), e.message, true); }
+    });
+  }
+  function sizeTable(items) {
+    if (!items || !items.length) return '<p class="muted">没有结果。</p>';
+    return '<table><th>路径</th><th style="width:100px">大小</th>' + items.map(function (i) {
+      return '<tr><td class="mono">' + esc(i.path) + '</td><td>' + fmtB(i.bytes) + '</td></tr>';
+    }).join('') + '</table>';
+  }
+
+  /* ---------------- http-check ---------------- */
+  async function uiHttp() {
+    var r = await api(P + '/list');
+    app.innerHTML =
+      '<div class="card"><h2>添加探活目标</h2><div class="grid">' +
+      '<label class="field">名称<input id="hc-name" placeholder="默认用主机名"></label>' +
+      '<label class="field">URL<input id="hc-url" placeholder="https://example.com/"></label>' +
+      '<label class="field">期望状态码<input id="hc-expect" type="number" value="200"></label>' +
+      '<div class="actions" style="align-self:end"><button class="btn primary" id="hc-add">添加</button><span class="msg" id="hc-msg"></span></div>' +
+      '</div></div>' +
+      '<div class="card"><h2>监测列表 · ' + r.count + ' 个</h2>' +
+      '<div class="actions" style="margin-bottom:10px"><button class="btn primary" id="hc-check">全部检测一次</button><span class="msg" id="hc-check-msg"></span></div>' +
+      '<div id="hc-list">' + httpRows(r.targets) + '</div></div>';
+
+    document.getElementById('hc-add').addEventListener('click', async function () {
+      try {
+        await post(P + '/add', {
+          name: document.getElementById('hc-name').value.trim(),
+          url: document.getElementById('hc-url').value.trim(),
+          expect: Number(document.getElementById('hc-expect').value || 200),
+        });
+        uiHttp();
+      } catch (e) { say(document.getElementById('hc-msg'), e.message, true); }
+    });
+    document.getElementById('hc-check').addEventListener('click', async function () {
+      var btn = this; btn.disabled = true; say(document.getElementById('hc-check-msg'), '检测中…');
+      try {
+        var res = await post(P + '/check', {});
+        say(document.getElementById('hc-check-msg'), '已检测 ' + res.checked + ' 个，异常 ' + res.failed + ' 个');
+        setTimeout(uiHttp, 300);
+      } catch (e) { say(document.getElementById('hc-check-msg'), e.message, true); }
+      finally { btn.disabled = false; }
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-del-target]'), function (btn) {
+      btn.addEventListener('click', async function () {
+        if (!confirm('删除这个探活目标？')) return;
+        try { await del(P + '/' + encodeURIComponent(btn.getAttribute('data-del-target'))); uiHttp(); }
+        catch (e) { alert(e.message); }
+      });
+    });
+  }
+  function httpRows(rows) {
+    if (!rows || !rows.length) return '<p class="muted">还没有目标，先添加一个 URL。</p>';
+    return '<table><th>名称</th><th>URL</th><th>最近结果</th><th>延迟</th><th>检测时间</th><th></th>' + rows.map(function (t) {
+      var last = t.last;
+      var tag = last ? (last.ok ? '<span class="tag ok">OK ' + esc(last.status) + '</span>' : '<span class="tag err">失败 ' + esc(last.status || '—') + '</span>') : '<span class="tag muted-tag">未检测</span>';
+      return '<tr><td>' + esc(t.name) + '</td><td class="mono">' + esc(t.url) + '</td><td>' + tag +
+        (last && last.error ? '<div class="muted">' + esc(last.error) + '</div>' : '') +
+        (last && last.cert_days != null ? '<div class="muted">证书剩 ' + last.cert_days + ' 天</div>' : '') +
+        '</td><td>' + (last ? last.ms + ' ms' : '—') + '</td><td>' + (last ? fmtT(last.at) : '—') + '</td>' +
+        '<td><button class="btn danger" data-del-target="' + esc(t.id) + '">删除</button></td></tr>';
+    }).join('') + '</table>';
+  }
+
+  /* ---------------- logs ---------------- */
+  async function uiLogs() {
+    var r = await api(P + '/roots');
+    var roots = r.roots || [];
+    var dir = roots[0] || '/var/log';
+    app.innerHTML =
+      '<div class="card"><h2>浏览日志目录</h2>' +
+      '<div class="actions"><select id="lg-root" class="btn" style="max-width:220px">' +
+      roots.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') +
+      '</select><input id="lg-path" class="btn" style="min-width:280px;text-align:left" value="' + esc(dir) + '">' +
+      '<button class="btn" id="lg-open">打开</button></div>' +
+      '<div id="lg-list" style="margin-top:12px"></div></div>' +
+      '<div class="card"><h2>文件尾部 <span id="lg-title" class="muted"></span></h2>' +
+      '<div class="actions" style="margin-bottom:10px"><input id="lg-lines" class="btn" type="number" value="200" style="width:90px"> 行 ' +
+      '<input id="lg-grep" class="btn" placeholder="关键字筛选（可选）" style="min-width:180px">' +
+      '<button class="btn primary" id="lg-read">读取</button><span class="msg" id="lg-msg"></span></div>' +
+      '<pre id="lg-out">先在上面的目录里点一个文件。</pre></div>' +
+      '<div class="card"><h2>systemd 日志</h2><div class="actions">' +
+      '<input id="lg-unit" class="btn" placeholder="unit 名，如 nginx；留空=全部" style="min-width:220px">' +
+      '<input id="lg-jlines" class="btn" type="number" value="200" style="width:90px"> 行' +
+      '<button class="btn primary" id="lg-journal">读取 journal</button></div>' +
+      '<pre id="lg-jout" style="margin-top:12px">尚未读取。</pre></div>';
+
+    var curFile = '';
+    async function listDir(path) {
+      try {
+        var d = await api(P + '/list?path=' + encodeURIComponent(path) + '&limit=200');
+        document.getElementById('lg-path').value = d.path;
+        document.getElementById('lg-list').innerHTML = '<table><th>名称</th><th style="width:110px">大小</th><th style="width:170px">修改时间</th>' +
+          d.items.map(function (it) {
+            return '<tr><td class="mono">' + (it.is_dir ? '<a href="#" data-dir="' + esc(it.path) + '">' + esc(it.name) + '/</a>' : '<a href="#" data-file="' + esc(it.path) + '">' + esc(it.name) + '</a>') + '</td>' +
+              '<td>' + (it.is_dir ? '—' : fmtB(it.size)) + '</td><td>' + fmtT(it.mtime) + '</td></tr>';
+          }).join('') + '</table>';
+        Array.prototype.forEach.call(document.querySelectorAll('[data-dir]'), function (a) {
+          a.addEventListener('click', function (ev) { ev.preventDefault(); listDir(a.getAttribute('data-dir')); });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-file]'), function (a) {
+          a.addEventListener('click', function (ev) {
+            ev.preventDefault(); curFile = a.getAttribute('data-file'); readTail();
+          });
+        });
+      } catch (e) { document.getElementById('lg-list').innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; }
+    }
+    async function readTail() {
+      var path = curFile || document.getElementById('lg-path').value.trim();
+      if (!path) return;
+      say(document.getElementById('lg-msg'), '读取中…');
+      try {
+        var t = await api(P + '/tail?path=' + encodeURIComponent(path) +
+          '&lines=' + Number(document.getElementById('lg-lines').value || 200) +
+          '&grep=' + encodeURIComponent(document.getElementById('lg-grep').value.trim()));
+        document.getElementById('lg-title').textContent = t.path + ' · ' + fmtB(t.size) + ' · 匹配 ' + t.matched + ' 行';
+        document.getElementById('lg-out').textContent = t.lines.join('\n') || '（空）';
+        document.getElementById('lg-msg').textContent = '显示 ' + t.returned + ' 行';
+        document.getElementById('lg-out').scrollTop = document.getElementById('lg-out').scrollHeight;
+      } catch (e) { say(document.getElementById('lg-msg'), e.message, true); }
+    }
+    document.getElementById('lg-root').addEventListener('change', function () { listDir(this.value); });
+    document.getElementById('lg-open').addEventListener('click', function () { listDir(document.getElementById('lg-path').value.trim()); });
+    document.getElementById('lg-read').addEventListener('click', readTail);
+    document.getElementById('lg-journal').addEventListener('click', async function () {
+      var out = document.getElementById('lg-jout'); out.textContent = '读取中…';
+      try {
+        var j = await api(P + '/journal?unit=' + encodeURIComponent(document.getElementById('lg-unit').value.trim()) +
+          '&lines=' + Number(document.getElementById('lg-jlines').value || 200));
+        out.textContent = j.lines.join('\n') || '（空）';
+        out.scrollTop = out.scrollHeight;
+      } catch (e) { out.textContent = '失败：' + e.message; }
+    });
+    listDir(dir);
+  }
+
+  /* ---------------- nginx ---------------- */
+  async function uiNginx() {
+    var res = await Promise.all([api(P + '/status'), api(P + '/sites'), api(P + '/certs')]);
+    var st = res[0], sites = res[1], certs = res[2];
+    app.innerHTML =
+      '<div class="card"><h2>服务状态</h2><div class="grid">' +
+      '<div class="stat"><div class="muted">进程</div><b>' + (st.running ? '运行中' : '未运行') + '</b>' +
+      '<div class="muted mono">' + esc(st.binary) + ' · v' + esc(st.version) + '</div></div>' +
+      '<div class="stat"><div class="muted">配置检查（nginx -t）</div><b>' + (st.test_ok ? '通过' : '有问题') + '</b>' +
+      '<pre style="margin-top:8px;max-height:160px">' + esc(st.test_output) + '</pre></div></div>' +
+      '<div class="actions" style="margin-top:12px"><button class="btn" id="ng-test">重新检查配置</button>' +
+      '<button class="btn primary" id="ng-reload">重载 nginx</button><span class="msg" id="ng-msg"></span></div></div>' +
+      '<div class="card"><h2>站点 · ' + sites.count + ' 个</h2>' + siteRows(sites.sites) + '</div>' +
+      '<div class="card"><h2>证书 · ' + certs.count + ' 张</h2>' + certRows(certs.certs) + '</div>';
+
+    document.getElementById('ng-test').addEventListener('click', async function () {
+      say(document.getElementById('ng-msg'), '检查中…');
+      try { var r = await post(P + '/test', {}); say(document.getElementById('ng-msg'), r.ok ? '配置通过' : '配置有问题：' + r.output, !r.ok); }
+      catch (e) { say(document.getElementById('ng-msg'), e.message, true); }
+    });
+    document.getElementById('ng-reload').addEventListener('click', async function () {
+      if (!confirm('确认重载 nginx 配置？')) return;
+      say(document.getElementById('ng-msg'), '重载中…');
+      try { var r = await post(P + '/reload', {}); say(document.getElementById('ng-msg'), '已重载：' + r.output); }
+      catch (e) { say(document.getElementById('ng-msg'), e.message, true); }
+    });
+  }
+  function siteRows(rows) {
+    if (!rows || !rows.length) return '<p class="muted">没有解析到站点配置。</p>';
+    return '<table><th>域名</th><th>监听</th><th>根目录</th><th>SSL</th><th>配置文件</th>' + rows.map(function (s) {
+      return '<tr><td>' + esc((s.server_name || []).join(' ') || '—') + '</td><td class="mono">' + esc((s.listen || []).join(' ')) + '</td>' +
+        '<td class="mono">' + esc(s.root || '—') + '</td><td>' + (s.ssl ? '<span class="tag ok">是</span>' : '—') + '</td>' +
+        '<td class="mono">' + esc(s.file) + '</td></tr>';
+    }).join('') + '</table>';
+  }
+  function certRows(rows) {
+    if (!rows || !rows.length) return '<p class="muted">没有找到证书。</p>';
+    return '<table><th>证书</th><th>域名</th><th>到期</th><th>剩余</th>' + rows.map(function (c) {
+      var tag = c.error ? '<span class="tag err">读取失败</span>' :
+        (c.days_left != null && c.days_left < 15 ? '<span class="tag warn">' + c.days_left + ' 天</span>' : '<span class="tag ok">' + (c.days_left != null ? c.days_left + ' 天' : '—') + '</span>');
+      return '<tr><td class="mono">' + esc(c.path) + '</td><td>' + esc(c.subject || '—') + '</td><td>' + esc(c.expires || c.error || '—') + '</td><td>' + tag + '</td></tr>';
+    }).join('') + '</table>';
+  }
+
+  /* ---------------- ports ---------------- */
+  async function uiPorts() {
+    var r = await api(P + '/list');
+    app.innerHTML =
+      '<div class="card"><h2>监听端口 · ' + r.count + ' 条</h2>' +
+      (r.note ? '<p class="muted">' + esc(r.note) + '</p>' : '') +
+      '<div class="actions" style="margin-bottom:10px"><input id="pt-q" class="btn" placeholder="按端口 / 进程 / 地址筛选" style="min-width:260px">' +
+      '<button class="btn" id="pt-reload">刷新</button></div>' +
+      '<div id="pt-list">' + portRows(r.ports) + '</div></div>';
+    document.getElementById('pt-q').addEventListener('input', function () {
+      var q = this.value.trim().toLowerCase();
+      var rows = r.ports.filter(function (p) {
+        return !q || String(p.port).indexOf(q) >= 0 || (p.process || '').toLowerCase().indexOf(q) >= 0 || (p.local || '').toLowerCase().indexOf(q) >= 0;
+      });
+      document.getElementById('pt-list').innerHTML = portRows(rows);
+      bindKill();
+    });
+    document.getElementById('pt-reload').addEventListener('click', uiPorts);
+    bindKill();
+  }
+  function portRows(rows) {
+    if (!rows || !rows.length) return '<p class="muted">没有匹配的端口。</p>';
+    return '<table><th style="width:70px">端口</th><th style="width:70px">协议</th><th>监听地址</th><th>进程</th><th style="width:70px">PID</th><th></th>' +
+      rows.map(function (p) {
+        return '<tr><td class="mono">' + p.port + '</td><td>' + esc(p.proto) + '</td><td class="mono">' + esc(p.local) +
+          (p.wildcard ? ' <span class="tag warn">全网</span>' : '') + '</td><td>' + esc(p.process || '—') + '</td><td>' + (p.pid || '—') + '</td>' +
+          '<td>' + (p.pid ? '<button class="btn danger" data-kill="' + p.pid + '">结束</button>' : '') + '</td></tr>';
+      }).join('') + '</table>';
+  }
+  function bindKill() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-kill]'), function (btn) {
+      btn.addEventListener('click', async function () {
+        var pid = Number(btn.getAttribute('data-kill'));
+        if (!confirm('向 pid ' + pid + ' 发送 SIGTERM？')) return;
+        try { await post(P + '/kill', { pid: pid, signal: 'TERM', confirm: true }); uiPorts(); }
+        catch (e) { alert(e.message); }
+      });
+    });
+  }
+
+  /* ---------------- fallback ---------------- */
+  async function uiFallback() {
+    app.innerHTML = '<div class="card"><h2>这个插件没有自带页面</h2>' +
+      '<p class="muted">它只提供接口或后台能力，可以在插件列表里查看状态、日志和健康检查。</p>' +
+      '<div class="actions"><a class="btn" href="/" onclick="return false" id="fb-plugins">去插件列表</a></div></div>';
+    document.getElementById('fb-plugins').addEventListener('click', function (ev) {
+      ev.preventDefault();
+      location.href = '/';
+    });
+  }
+
+  var UIS = { backup: uiBackup, 'disk-usage': uiDisk, 'http-check': uiHttp, logs: uiLogs, 'nginx-tools': uiNginx, ports: uiPorts };
+
+  async function boot() {
+    try {
+      var data = await api('/api/plugins');
+      var p = (data.plugins || []).filter(function (x) { return x.id === id; })[0];
+      if (!p) {
+        titleEl.textContent = '找不到插件';
+        metaEl.textContent = 'id: ' + id;
+        app.innerHTML = '<div class="card"><p class="muted">插件可能已被卸载，或者链接里的 id 不对。</p></div>';
+        return;
+      }
+      titleEl.textContent = p.name || p.id;
+      metaEl.innerHTML = '<span class="mono">' + esc(p.id) + '</span> · v' + esc(p.version || '—') +
+        (p.author ? ' · ' + esc(p.author) : '') + ' · ' +
+        (p.error ? '<span class="tag err">加载失败</span>' : (!p.enabled ? '<span class="tag muted-tag">已禁用</span>' : '<span class="tag ok">运行中</span>')) +
+        (p.description ? ' · ' + esc(p.description) : '');
+      var fn = UIS[id];
+      if (!fn) { await uiFallback(); return; }
+      await fn();
+    } catch (e) { errBox(e); }
+  }
+  document.getElementById('btn-refresh').addEventListener('click', boot);
+  boot();
+})();
+</script>
+</body>
+</html>
